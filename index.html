@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TapeOut X-Ray — Read-only verifier for TapeOut on X Layer</title>
+<meta name="description" content="Verify any TapeOut circuit or processor on X Layer (chain 196) against live on-chain data. Read-only: no wallet, no transaction, no gas.">
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --panel2:#1c2128; --line:#30363d; --text:#e6edf3;
+    --muted:#8b949e; --accent:#58a6ff; --green:#3fb950; --red:#f85149; --amber:#d29922; --grey:#6e7681; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  header { padding:28px 20px 8px; max-width:1060px; margin:0 auto; }
+  h1 { margin:0; font-size:28px; letter-spacing:-.5px; }
+  h1 span { color:var(--accent); }
+  .sub { color:var(--muted); margin:6px 0 0; max-width:760px; }
+  .badges { margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; }
+  .badge { border:1px solid var(--line); border-radius:999px; padding:3px 10px; font-size:12.5px; color:var(--muted); }
+  .badge b { color:var(--text); font-weight:600; }
+  main { max-width:1060px; margin:0 auto; padding:12px 20px 40px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-top:16px; }
+  h2 { margin:0 0 4px; font-size:18px; }
+  .hint { color:var(--muted); font-size:13.5px; margin:0 0 12px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-top:12px; }
+  .card { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .card .n { font-size:26px; font-weight:700; letter-spacing:-.5px; }
+  .card .l { color:var(--muted); font-size:12.5px; text-transform:uppercase; letter-spacing:.4px; }
+  .card .s { color:var(--muted); font-size:12.5px; margin-top:4px; word-break:break-all; }
+  code, .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:13px; }
+  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input[type=text] { flex:1 1 260px; background:var(--bg); color:var(--text); border:1px solid var(--line);
+    border-radius:8px; padding:10px 12px; font:15px ui-monospace,Menlo,Consolas,monospace; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:10px 16px; font-size:14.5px; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  button:disabled { opacity:.55; cursor:wait; }
+  .chip { background:var(--panel2); border:1px solid var(--line); border-radius:999px; padding:4px 10px;
+    font-size:12.5px; cursor:pointer; color:var(--muted); } .chip:hover { color:var(--text); border-color:var(--accent); }
+  .checks { list-style:none; margin:14px 0 0; padding:0; }
+  .checks li { border-top:1px solid var(--line); padding:10px 2px; }
+  .checks li:first-child { border-top:0; }
+  .pill { display:inline-block; border-radius:999px; padding:1px 9px; font-size:12px; font-weight:700; margin-right:8px; }
+  .pill.pass { background:#12261a; color:var(--green); } .pill.fail { background:#3a1414; color:var(--red); }
+  .pill.unknown { background:#2e2505; color:var(--amber); } .pill.unavailable { background:#22272e; color:var(--grey); }
+  .verdict { margin-top:14px; padding:12px 14px; border-radius:8px; font-weight:600; }
+  .verdict.pass { background:#12261a; color:#7ee2a0; } .verdict.fail { background:#3a1414; color:#ffb4ae; }
+  .verdict.unknown { background:#2e2505; color:#f0c46c; } .verdict.unavailable { background:#22272e; color:#adbac7; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:10px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
+  td { word-break:break-all; }
+  .scroll { max-height:420px; overflow:auto; }
+  .toggle { display:inline-block; width:52px; text-align:center; padding:6px 0; margin:2px; border:1px solid var(--line);
+    border-radius:6px; cursor:pointer; background:var(--panel2); } .toggle.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .note { background:var(--panel2); border-left:3px solid var(--amber); padding:10px 12px; border-radius:0 8px 8px 0;
+    color:var(--muted); font-size:13.5px; margin-top:12px; }
+  .note b { color:var(--text); }
+  footer { max-width:1060px; margin:0 auto; padding:0 20px 40px; color:var(--muted); font-size:13px; }
+  .fresh { font-size:13px; color:var(--muted); }
+  .fresh b { color:var(--text); }
+  @media (max-width:640px){ h1{font-size:23px} .cards{grid-template-columns:1fr 1fr} }
+</style>
+</head>
+<body>
+<header>
+  <h1>TapeOut <span>X-Ray</span></h1>
+  <p class="sub">Read-only verification &amp; analytics for the TapeOut ecosystem on <b>X&nbsp;Layer</b> (chain&nbsp;196).
+  Verify any circuit or processor against live on-chain data — no wallet, no transaction, no gas, no sign-up.</p>
+  <div class="badges">
+    <span class="badge">Network: <b>X Layer · chain 196</b></span>
+    <span class="badge">Factory: <b class="mono" id="factoryBadge">…</b></span>
+    <span class="badge">Mode: <b>READ-ONLY</b></span>
+    <span class="badge">Snapshot: <b id="snapTime">loading…</b></span>
+  </div>
+</header>
+
+<main>
+  <section id="stats">
+    <h2>Ecosystem stats — X Layer</h2>
+    <p class="hint">Source: <a href="https://tapeout.work/api/v1/chains" target="_blank" rel="noopener">tapeout.work /api/v1/chains</a>
+    (public research API; reads the factory on-chain via <span class="mono">cpuCount()</span>, <span class="mono">cpuAt(i)</span> and each processor's
+    <span class="mono">nextId()</span>). Numbers below are the live API values, or the dated build-time snapshot when offline.</p>
+    <p class="fresh" id="freshLine">Loading snapshot…</p>
+    <div class="cards">
+      <div class="card"><div class="n" id="statProcessors">—</div><div class="l">Processors</div><div class="s">ERC-721 processor contracts registered by the factory</div></div>
+      <div class="card"><div class="n" id="statCircuits">—</div><div class="l">Circuits</div><div class="s">Circuit NFTs minted across all X Layer processors</div></div>
+      <div class="card"><div class="n" id="statWithCircuits">—</div><div class="l">Processors with circuits</div><div class="s" id="statWithCircuitsSub">—</div></div>
+      <div class="card"><div class="n" style="font-size:17px;word-break:break-all" id="statFactory">—</div><div class="l">Factory contract</div><div class="s"><a id="statFactoryLink" href="#" target="_blank" rel="noopener">View on OKLink ↗</a></div></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="refreshBtn">Refresh live counts</button>
+      <span class="fresh" id="refreshStatus"></span>
+    </div>
+    <div class="cards">
+      <div class="card"><div class="n" id="statBscProc">—</div><div class="l">BNB Smart Chain processors</div><div class="s">Reference data — TapeOut also lives on BSC (PoD mining is BSC-only)</div></div>
+      <div class="card"><div class="n" id="statBscCirc">—</div><div class="l">BNB Smart Chain circuits</div><div class="s">Reference data, same source</div></div>
+      <div class="card"><div class="n" id="statBaseProc">—</div><div class="l">Base processors</div><div class="s">Reference data, same source</div></div>
+      <div class="card"><div class="n" id="statBaseCirc">—</div><div class="l">Base circuits</div><div class="s">Reference data, same source</div></div>
+    </div>
+  </section>
+
+  <section id="verifier">
+    <h2>Circuit / processor verifier</h2>
+    <p class="hint">Enter a circuit as <span class="mono">circuit.processor</span> (e.g. <span class="mono">4339.0</span> — circuit 4339 on processor 0, the Genesis CPU),
+    a processor number (e.g. <span class="mono">0</span>), or a contract address (e.g. the factory).
+    Step 1 checks the format and the range against live totals. Step 2 (optional, runs in <i>your</i> browser) reads the chain directly via public X Layer RPC — read-only <span class="mono">eth_call</span>s only.</p>
+    <div class="row">
+      <input type="text" id="refInput" placeholder="e.g. 4339.0  ·  1.0  ·  0  ·  0x1f09…" autocomplete="off" spellcheck="false">
+      <button id="verifyBtn">Verify (snapshot)</button>
+      <button id="liveBtn" class="ghost">Run live on-chain check</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span class="hint" style="margin:0">Try:</span>
+      <button class="chip" data-ref="1.0">1.0 — Genesis CPU circuit 1</button>
+      <button class="chip" data-ref="4339.0">4339.0</button>
+      <button class="chip" data-ref="0">0 — processor 0</button>
+      <button class="chip" data-ref="0x1f09daefa827f02cbb40967cc91b259763760761">factory address</button>
+      <button class="chip" data-ref="1.99999">1.99999 — invalid processor</button>
+    </div>
+    <ul class="checks" id="checkList"></ul>
+    <div class="verdict unavailable" id="verdict" hidden></div>
+    <div class="note"><b>What “unknown” means:</b> the public API publishes chain totals only — not per-processor circuit counts.
+    A circuit is <i>confirmed</i> only when the live check reads <span class="mono">nextId()</span> and <span class="mono">ownerOf()</span> on-chain.
+    If the live RPC is unreachable from your browser, the tool says “unavailable” — it never invents a yes or a no.</div>
+  </section>
+
+  <section id="simulator">
+    <h2>Gate lab — how TapeOut circuits compute (local simulation)</h2>
+    <p class="hint">TapeOut's atomic units are <b>NAND</b> gates and <b>LATCH</b>es. This panel evaluates small circuits built only from NANDs,
+    <b>entirely in your browser, off-chain</b>. It is a teaching demo of the gate model — it does <i>not</i> evaluate any on-chain circuit.</p>
+    <h3 style="margin:14px 0 6px;font-size:15px">AND from NANDs — <span class="mono">AND(a,b) = NAND(NAND(a,b), NAND(a,b))</span></h3>
+    <div class="row">
+      <span>a <button class="toggle" id="andA" data-v="0">0</button></span>
+      <span>b <button class="toggle" id="andB" data-v="0">0</button></span>
+      <span>→ AND = <b id="andOut" class="mono">0</b></span>
+    </div>
+    <table id="andTable"></table>
+    <h3 style="margin:18px 0 6px;font-size:15px">Half-adder from NANDs only — sum = a XOR b, carry = a AND b</h3>
+    <div class="row">
+      <span>a <button class="toggle" id="haA" data-v="0">0</button></span>
+      <span>b <button class="toggle" id="haB" data-v="0">0</button></span>
+      <span>→ sum = <b id="haSum" class="mono">0</b>, carry = <b id="haCarry" class="mono">0</b></span>
+    </div>
+    <table id="haTable"></table>
+  </section>
+
+  <section id="deweb">
+    <h2>DeWEB site index <span style="color:var(--muted);font-size:13px;font-weight:400">— BNB Smart Chain data, clearly labelled</span></h2>
+    <p class="hint">On-chain websites live inside circuit containers (ERC-6551). The public index below comes from
+    <a href="https://tapeout.work/api/v1/site-index" target="_blank" rel="noopener">tapeout.work /api/v1/site-index</a>, which currently reads
+    <b>BNB Smart Chain only</b> — it is shown here as reference data for the wider TapeOut ecosystem, <b>not</b> as X Layer data.
+    X Layer DeWEB sites are not yet covered by that API; the verifier above is the X Layer check.</p>
+    <p class="fresh" id="dewebCounts">Loading…</p>
+    <div class="row"><input type="text" id="dewebFilter" placeholder="Filter by name, processor, holder…"></div>
+    <div class="scroll"><table id="dewebTable">
+      <thead><tr><th>Site</th><th>Processor · circuit</th><th>Holder</th><th>Domain paid until</th><th>Status</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+
+  <section id="activity">
+    <h2>Recent activity <span style="color:var(--muted);font-size:13px;font-weight:400">— BNB Smart Chain, 7 days</span></h2>
+    <p class="hint">From <a href="https://tapeout.work/api/v1/daily-activity" target="_blank" rel="noopener">tapeout.work /api/v1/daily-activity</a>.
+    X Layer daily activity is not published by this API yet — another gap this tool surfaces rather than fills with guesses.</p>
+    <table id="activityTable">
+      <thead><tr><th>Day (Asia/Shanghai)</th><th>New processors</th><th>New circuits</th><th>Minting processors</th><th>Active creators</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section id="notes">
+    <h2>Honesty notes — what this tool does and does not do</h2>
+    <ul style="margin:6px 0 0;padding-left:20px;color:var(--muted)">
+      <li><b style="color:var(--text)">Read-only, always.</b> The page makes GET requests to tapeout.work and, only when you press “Run live on-chain check”, read-only <span class="mono">eth_call</span>s from your browser to a public X Layer RPC. No wallet connection, no transaction, no gas, no signature is ever requested.</li>
+      <li><b style="color:var(--text)">Every number has a source and a timestamp.</b> X Layer totals come from tapeout.work's on-chain read (see the “read at” stamp). BSC/Base figures are labelled as reference data. Anything unavailable is shown as unavailable — never as zero, never invented.</li>
+      <li><b style="color:var(--text)">Known gaps (not hidden):</b> the public API does not publish per-processor circuit counts or X Layer DeWEB listings, so those need the live RPC check; PoD ($BEM) mining runs on BNB Chain, not X Layer; the TapeOut factory is upgradeable (see <a href="https://tapeout.work/api/v1/admin-surface" target="_blank" rel="noopener">tapeout.work admin surface</a> for the live state).</li>
+      <li><b style="color:var(--text)">TapeOut features used:</b> X Layer factory + processor/circuit ERC-721 contracts (chain 196), tapeout.work public research API, DeWEB container model (site index), NAND/LATCH gate model (gate lab).</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <p>TapeOut X-Ray — a developer tool for the OKX X Layer TapeOut Accelerate hackathon. Built 2026-12-04/05, read-only by design.
+  Data sources: <a href="https://tapeout.work/" target="_blank" rel="noopener">tapeout.work</a> public API ·
+  <a href="https://tapeout.net/" target="_blank" rel="noopener">tapeout.net</a> ·
+  <a href="https://web3.okx.com/xlayer/build-x-series" target="_blank" rel="noopener">Build X official page</a>.
+  Not affiliated with OKX, X Layer or TapeOut. No data leaves your browser except the public GET/RPC reads described above.</p>
+  <p id="footMeta">Snapshot: loading…</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
